@@ -1,16 +1,12 @@
 name: CI/CD
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch: {}
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
-
-concurrency:
-  group: pages
-  cancel-in-progress: false
 
 jobs:
   verify:
@@ -37,18 +33,80 @@ jobs:
       - run: npm run lint:fsd
       - run: npm run test
       - run: npm run build
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-artifact@v4
         with:
+          name: dist
           path: dist
+          retention-days: 7
 
   deploy:
     needs: verify
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      name: production
+      url: ${{ vars.SITE_URL }}
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    env:
+      SSH_HOST: ${{ vars.SSH_HOST }}
+      SSH_USER: ${{ vars.SSH_USER }}
+      DEPLOY_PATH: ${{ vars.DEPLOY_PATH }}
+      SITE_URL: ${{ vars.SITE_URL }}
     steps:
-      - id: deployment
-        uses: actions/deploy-pages@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+
+      - name: Set up SSH
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 644 ~/.ssh/known_hosts
+          {
+            echo "Host deploy-target"
+            echo "  HostName $SSH_HOST"
+            echo "  User $SSH_USER"
+            echo "  IdentityFile ~/.ssh/deploy_key"
+            echo "  IdentitiesOnly yes"
+            echo "  StrictHostKeyChecking yes"
+            echo "  BatchMode yes"
+            echo "  ConnectTimeout 15"
+          } > ~/.ssh/config
+          chmod 600 ~/.ssh/config
+
+      - name: Preflight check
+        run: |
+          out=$(ssh deploy-target "echo shell-ok; test -d '$DEPLOY_PATH' && test -w '$DEPLOY_PATH' && echo path-ok" 2>&1) || true
+          if ! grep -qx 'shell-ok' <<<"$out"; then
+            echo "::error::Remote shell is not usable for $SSH_USER. ISPmanager may have reset it to /bin/date. Fix on the server as root: usermod -s /bin/bash $SSH_USER"
+            echo "$out"
+            exit 1
+          fi
+          if ! grep -qx 'path-ok' <<<"$out"; then
+            echo "::error::DEPLOY_PATH '$DEPLOY_PATH' does not exist or is not writable by $SSH_USER"
+            exit 1
+          fi
+
+      - name: Deploy
+        run: |
+          rsync -rlz --checksum --chmod=D755,F644 \
+            --delay-updates --delete-after \
+            --exclude='.well-known/' \
+            dist/ "deploy-target:$DEPLOY_PATH/"
+
+      - name: Smoke check
+        run: |
+          served=$(curl -fsS --retry 3 --retry-delay 5 "$SITE_URL/")
+          if [ "$served" != "$(cat dist/index.html)" ]; then
+            echo "::error::$SITE_URL/ does not serve the freshly deployed index.html"
+            exit 1
+          fi
+          curl -fsS -o /dev/null "$SITE_URL/redirects"
