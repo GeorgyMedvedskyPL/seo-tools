@@ -1,0 +1,111 @@
+@use 'app/styles/tokens' as tokens;
+
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: tokens.spacing(3);
+}
+
+.hop {
+  display: flex;
+  gap: tokens.spacing(3);
+  padding: tokens.spacing(4);
+  border: 1px solid var(--color-border);
+  border-radius: tokens.radius('md');
+  background: var(--color-bg-surface);
+  font-family: tokens.$font-sans;
+}
+
+.index {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: tokens.radius('full');
+  background: var(--color-bg-canvas);
+  color: var(--color-text-secondary);
+  font-weight: tokens.$font-weight-semibold;
+
+  @include tokens.type('xs');
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: tokens.spacing(2);
+  min-width: 0;
+}
+
+.line {
+  display: flex;
+  align-items: baseline;
+  gap: tokens.spacing(3);
+  min-width: 0;
+}
+
+.status {
+  flex: none;
+  padding: 0 tokens.spacing(2);
+  border-radius: tokens.radius('sm');
+  border: 1px solid currentcolor;
+  font-weight: tokens.$font-weight-semibold;
+
+  @include tokens.type('sm');
+}
+
+.success {
+  color: var(--color-success);
+}
+
+.redirect {
+  color: var(--color-accent);
+}
+
+.clientError,
+.serverError {
+  color: var(--color-danger);
+}
+
+.other {
+  color: var(--color-text-secondary);
+}
+
+.url {
+  color: var(--color-text-primary);
+  overflow-wrap: anywhere;
+
+  @include tokens.type('sm');
+}
+
+.location {
+  display: flex;
+  align-items: baseline;
+  gap: tokens.spacing(2);
+  color: var(--color-text-secondary);
+  min-width: 0;
+
+  > svg {
+    flex: none;
+    align-self: center;
+  }
+}
+
+.locationLabel {
+  flex: none;
+
+  @include tokens.type('sm');
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: tokens.spacing(4);
+  color: var(--color-text-muted);
+
+  @include tokens.type('xs');
+}

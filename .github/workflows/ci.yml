@@ -17,9 +17,13 @@ jobs:
         with:
           node-version: '24'
           cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            server/package-lock.json
       - run: npm ci
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - run: npm ci --prefix server
       - run: npm run format:check
       - uses: editorconfig-checker/action-editorconfig-checker@v2
         with:
@@ -32,6 +36,12 @@ jobs:
       - run: npm run lint:md
       - run: npm run lint:fsd
       - run: npm run test
+      - run: npm run server:typecheck
+      - run: npm run server:test
+      - uses: hadolint/hadolint-action@v3.1.0
+        with:
+          dockerfile: server/Dockerfile
+      - run: docker build --tag seo-tools-server:ci server
       - run: npm run build
       - uses: actions/upload-artifact@v4
         with:

@@ -4,7 +4,7 @@ import { MemoryRouter } from 'react-router';
 import { DashboardPage } from './dashboard-page';
 
 describe('DashboardPage', () => {
-  it('renders the header, the redirect generator card, and a coming-soon placeholder', () => {
+  it('renders the header, the tool cards, and a coming-soon placeholder', () => {
     render(
       <MemoryRouter>
         <DashboardPage />
@@ -15,6 +15,10 @@ describe('DashboardPage', () => {
     expect(screen.getByRole('link', { name: /Redirect Generator/ })).toHaveAttribute(
       'href',
       '/redirects',
+    );
+    expect(screen.getByRole('link', { name: /Redirect Checker/ })).toHaveAttribute(
+      'href',
+      '/redirect-checker',
     );
     expect(screen.getByText('More tools coming soon')).toBeInTheDocument();
   });

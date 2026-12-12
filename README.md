@@ -13,15 +13,17 @@
 - Vitest + Testing Library
 - ESLint, Stylelint, html-validate, markdownlint-cli2, editorconfig-checker
 - Husky + lint-staged + Commitlint (Conventional Commits)
+- Backend (`server/`): Node 24 + Fastify + undici, Docker
 
 ## Установка и первый запуск
 
 ```text
 npm install
+npm install --prefix server
 npm run dev
 ```
 
-Дев-сервер поднимется на `http://localhost:5173`.
+Дев-сервер поднимется на `http://localhost:5173`. Backend (проверка цепочек редиректов) — `npm --prefix server run dev`, слушает `http://localhost:3000`.
 
 ## Команды
 
@@ -44,7 +46,11 @@ npm run lint:fsd - Steiger
 npm run test - Vitest
 npm run test:watch - Vitest в watch-режиме
 npm run test:coverage - Vitest с отчётом покрытия
+npm run server:typecheck - проверка типов backend
+npm run server:test - тесты backend
 npm run verify - вся цепочка проверок разом
 ```
+
+Команды внутри `server/` (`npm --prefix server run <команда>`): `dev` (watch-режим), `build`, `start`, `typecheck`, `test`, `test:coverage`.
 
 Git-хуки (Husky) часть этого делают автоматически: `pre-commit` чинит застейдженные файлы (`lint-staged`), `commit-msg` проверяет сообщение коммита (Conventional Commits), `pre-push` запускает `verify`.

@@ -13,6 +13,10 @@
       "title": "Redirect Generator",
       "description": "Generate nginx/Apache redirect rules from a list of URLs."
     },
+    "redirectCheckerCard": {
+      "title": "Redirect Checker",
+      "description": "Check the redirect chain of a URL: every hop, status code and final address."
+    },
     "comingSoon": {
       "title": "More tools coming soon",
       "description": "New SEO tools will appear here as the collection grows."
@@ -86,5 +90,41 @@
     "mergeLabel": "Merge rules with the same target",
     "mergeTitle": "When enabled, rules that redirect to the same target are combined into one rule instead of one per path",
     "checkRedirectList": "Check redirect list"
+  },
+  "redirectChain": {
+    "locationLabel": "Location:",
+    "address": "IP {{address}}",
+    "duration": "{{ms}} ms"
+  },
+  "redirectChecker": {
+    "title": "Redirect Checker",
+    "subtitle": "Shows every redirect hop of a URL with status codes up to the final address.",
+    "urlLabel": "URL to check:",
+    "check": "Check",
+    "checking": "Checking…",
+    "summary": {
+      "noRedirects": "No redirects: the URL answers with {{status}}.",
+      "redirects_one": "{{count}} redirect, final address answers {{status}}: {{url}}",
+      "redirects_other": "{{count}} redirects, final address answers {{status}}: {{url}}",
+      "chainHint": "This is a redirect chain: it is better to redirect straight to the final address."
+    },
+    "outcomes": {
+      "redirect-loop": "Redirect loop: the chain returns to {{url}}",
+      "too-many-redirects": "Too many redirects: stopped at {{url}}",
+      "invalid-location": "{{url}} redirects to an invalid Location: {{detail}}",
+      "timeout": "{{url}} did not respond in time",
+      "network-error": "Could not connect to {{url}} ({{detail}})",
+      "invalid-url": "Enter a full URL starting with http:// or https://",
+      "unsupported-protocol": "Only http:// and https:// URLs can be checked",
+      "unsupported-port": "Only standard ports (80 and 443) can be checked: {{url}}",
+      "credentials-not-allowed": "URLs with a login or password cannot be checked",
+      "blocked-address": "{{url}} points to an internal address: only public sites can be checked"
+    },
+    "requestErrors": {
+      "busy": "The checker is busy, try again in a few seconds",
+      "rate-limited": "Too many checks, try again in a minute",
+      "invalid-request": "The URL is too long or not valid",
+      "request-failed": "The checker is unavailable, try again later"
+    }
   }
 }

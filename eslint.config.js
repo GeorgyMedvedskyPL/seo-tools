@@ -12,11 +12,11 @@ import prettierConfig from 'eslint-config-prettier';
 import globals from 'globals';
 
 export default defineConfig([
-  globalIgnores(['dist', 'coverage', 'node_modules']),
+  globalIgnores(['dist', 'coverage', 'node_modules', 'server/dist', 'server/coverage']),
 
   {
     files: ['**/*.{ts,tsx}'],
-    ignores: ['vite.config.ts'],
+    ignores: ['vite.config.ts', 'server/**'],
     extends: [
       js.configs.recommended,
       tseslint.configs.recommendedTypeChecked,
@@ -68,6 +68,33 @@ export default defineConfig([
   },
 
   {
+    files: ['server/**/*.ts'],
+    extends: [js.configs.recommended, tseslint.configs.recommendedTypeChecked],
+    languageOptions: {
+      ecmaVersion: 'latest',
+      sourceType: 'module',
+      globals: globals.node,
+      parserOptions: {
+        projectService: true,
+        tsconfigRootDir: import.meta.dirname,
+      },
+    },
+    plugins: {
+      unicorn,
+    },
+    rules: {
+      'unicorn/filename-case': [
+        'error',
+        {
+          case: 'kebabCase',
+          checkDirectories: true,
+          multipleFileExtensions: true,
+        },
+      ],
+    },
+  },
+
+  {
     files: ['**/*.{js,cjs,mjs}'],
     extends: [js.configs.recommended],
     languageOptions: {
@@ -79,7 +106,7 @@ export default defineConfig([
 
   {
     files: ['**/*.json'],
-    ignores: ['package-lock.json', 'tsconfig*.json'],
+    ignores: ['**/package-lock.json', 'tsconfig*.json'],
     plugins: { json },
     language: 'json/json',
     extends: ['json/recommended'],

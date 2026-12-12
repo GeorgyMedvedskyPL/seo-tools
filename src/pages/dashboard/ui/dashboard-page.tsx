@@ -1,4 +1,4 @@
-import { Sparkles, Waypoints } from 'lucide-react';
+import { SearchCheck, Sparkles, Waypoints } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { AppHeader } from 'widgets/app-header';
 import { Card } from 'shared/ui/card';
@@ -20,6 +20,12 @@ export function DashboardPage() {
             icon={<Waypoints size={20} aria-hidden="true" />}
             title={t('dashboardPage.redirectGeneratorCard.title')}
             description={t('dashboardPage.redirectGeneratorCard.description')}
+          />
+          <Card
+            to={ROUTES.redirectChecker}
+            icon={<SearchCheck size={20} aria-hidden="true" />}
+            title={t('dashboardPage.redirectCheckerCard.title')}
+            description={t('dashboardPage.redirectCheckerCard.description')}
           />
           <div className={styles.comingSoon}>
             <div className={styles.comingSoonIcon}>
