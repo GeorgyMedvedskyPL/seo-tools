@@ -104,9 +104,10 @@ jobs:
 
       - name: Smoke check
         run: |
-          served=$(curl -fsS --retry 3 --retry-delay 5 "$SITE_URL/")
-          if [ "$served" != "$(cat dist/index.html)" ]; then
-            echo "::error::$SITE_URL/ does not serve the freshly deployed index.html"
-            exit 1
-          fi
-          curl -fsS -o /dev/null "$SITE_URL/redirects"
+          for path in / /redirects /api/; do
+            code=$(curl -s --retry 3 --retry-delay 5 -o /dev/null -w '%{http_code}' "$SITE_URL$path")
+            if [ "$code" != "401" ]; then
+              echo "::error::$SITE_URL$path answered $code without credentials, expected 401: the site must stay behind HTTP Basic Auth"
+              exit 1
+            fi
+          done
