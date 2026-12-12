@@ -1,7 +1,0 @@
-node_modules
-dist
-coverage
-src/**/*.test.ts
-vitest.config.ts
-Dockerfile
-.dockerignore

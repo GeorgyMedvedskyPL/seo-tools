@@ -1,0 +1,87 @@
+#!/bin/bash
+set -euo pipefail
+umask 022
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+readonly LIB_DIR=/usr/local/lib/seo-tools
+readonly STATE_DIR=/var/lib/seo-tools
+readonly RELEASE_FILE="$STATE_DIR/release.env"
+readonly HISTORY_FILE="$STATE_DIR/history"
+readonly IMAGE=seo-tools-server
+readonly SERVICE=seo-tools-api.service
+readonly HEALTH_URL=http://127.0.0.1:3000/api/health
+readonly MAX_BUNDLE_BYTES=$((20 * 1024 * 1024))
+readonly KEEP_RELEASES=3
+
+fail() {
+  echo "deploy: $*" >&2
+  exit 1
+}
+
+if [[ "${1:-}" != deploy || ! "${2:-}" =~ ^[0-9a-f]{40}$ || $# -ne 2 ]]; then
+  fail "usage: seo-tools-deploy deploy <40-character commit sha>, bundle on stdin"
+fi
+readonly VERSION="$2"
+
+exec 9>/run/lock/seo-tools-deploy.lock
+flock -n 9 || fail "another deploy is in progress"
+
+context="$(mktemp -d)"
+trap 'rm -rf "$context"' EXIT
+
+head -c $((MAX_BUNDLE_BYTES + 1)) >"$context/server.mjs"
+size="$(stat -c %s "$context/server.mjs")"
+((size > 0)) || fail "empty bundle"
+((size <= MAX_BUNDLE_BYTES)) || fail "bundle is larger than $MAX_BUNDLE_BYTES bytes"
+chmod 0644 "$context/server.mjs"
+
+echo "deploy: building $IMAGE:$VERSION"
+docker build --pull --quiet --tag "$IMAGE:$VERSION" --file "$LIB_DIR/Dockerfile" "$context" >/dev/null
+
+previous=""
+if [[ -f "$RELEASE_FILE" ]]; then
+  previous="$(sed -n 's/^IMAGE_TAG=\([0-9a-f]\{40\}\)$/\1/p' "$RELEASE_FILE")"
+fi
+
+activate() {
+  printf 'IMAGE_TAG=%s\n' "$1" >"$RELEASE_FILE.tmp"
+  mv -f "$RELEASE_FILE.tmp" "$RELEASE_FILE"
+  systemctl restart "$SERVICE"
+}
+
+healthy() {
+  local attempt
+  for attempt in $(seq 1 30); do
+    if curl -fsS --max-time 2 "$HEALTH_URL" >/dev/null 2>&1; then
+      return 0
+    fi
+    sleep 1
+  done
+  return 1
+}
+
+activate "$VERSION"
+if ! healthy; then
+  journalctl -u "$SERVICE" -n 30 --no-pager >&2 || true
+  if [[ -n "$previous" && "$previous" != "$VERSION" ]]; then
+    echo "deploy: $VERSION is unhealthy, rolling back to $previous" >&2
+    activate "$previous"
+    healthy || echo "deploy: rollback to $previous is unhealthy too" >&2
+    docker image rm "$IMAGE:$VERSION" >/dev/null 2>&1 || true
+  fi
+  fail "$VERSION did not pass the health check"
+fi
+
+{
+  grep -vx "$VERSION" "$HISTORY_FILE" 2>/dev/null || true
+  echo "$VERSION"
+} >"$HISTORY_FILE.tmp"
+mv -f "$HISTORY_FILE.tmp" "$HISTORY_FILE"
+
+head -n -"$KEEP_RELEASES" "$HISTORY_FILE" | while read -r old; do
+  docker image rm "$IMAGE:$old" >/dev/null 2>&1 || true
+done
+tail -n "$KEEP_RELEASES" "$HISTORY_FILE" >"$HISTORY_FILE.tmp"
+mv -f "$HISTORY_FILE.tmp" "$HISTORY_FILE"
+
+echo "deploy: $IMAGE:$VERSION is live"

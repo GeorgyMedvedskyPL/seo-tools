@@ -1,0 +1,30 @@
+[Unit]
+Description=SEO Tools API (redirect chain checker)
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+EnvironmentFile=/var/lib/seo-tools/release.env
+ExecStartPre=/usr/local/lib/seo-tools/egress-firewall apply
+ExecStartPre=-/usr/bin/docker rm --force seo-tools-api
+ExecStart=/usr/bin/docker run --rm --name seo-tools-api \
+  --network seo-tools \
+  --publish 127.0.0.1:3000:3000 \
+  --user 1000:1000 \
+  --read-only \
+  --tmpfs /tmp:rw,noexec,nosuid,nodev,size=16m \
+  --cap-drop ALL \
+  --security-opt no-new-privileges \
+  --memory 256m --memory-swap 256m \
+  --cpus 1 \
+  --pids-limit 128 \
+  seo-tools-server:${IMAGE_TAG}
+ExecStop=/usr/bin/docker stop --time 10 seo-tools-api
+Restart=always
+RestartSec=5
+TimeoutStartSec=120
+
+[Install]
+WantedBy=multi-user.target

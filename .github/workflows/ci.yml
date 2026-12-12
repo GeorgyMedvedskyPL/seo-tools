@@ -41,12 +41,35 @@ jobs:
       - uses: hadolint/hadolint-action@v3.1.0
         with:
           dockerfile: server/Dockerfile
-      - run: docker build --tag seo-tools-server:ci server
+      - run: npm run server:build
+      - run: docker build --tag seo-tools-server:ci --file server/Dockerfile server/dist
+      - name: Container smoke check
+        run: |
+          docker network create --opt com.docker.network.bridge.enable_icc=false seo-tools-ci
+          docker run --detach --name seo-tools-api --network seo-tools-ci \
+            --publish 127.0.0.1:3000:3000 --user 1000:1000 --read-only \
+            --tmpfs /tmp:rw,noexec,nosuid,nodev,size=16m --cap-drop ALL \
+            --security-opt no-new-privileges --memory 256m --memory-swap 256m \
+            --cpus 1 --pids-limit 128 seo-tools-server:ci
+          for attempt in $(seq 1 30); do
+            curl -fsS http://127.0.0.1:3000/api/health && break
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:3000/api/health
+          result=$(curl -fsS -H 'content-type: application/json' -d '{"url":"http://localhost/"}' http://127.0.0.1:3000/api/check)
+          echo "$result"
+          grep -q '"outcome":"blocked-address"' <<<"$result"
+          docker rm --force seo-tools-api
       - run: npm run build
       - uses: actions/upload-artifact@v4
         with:
           name: dist
           path: dist
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        with:
+          name: server-bundle
+          path: server/dist/server.mjs
           retention-days: 7
 
   deploy:
@@ -62,6 +85,7 @@ jobs:
     env:
       SSH_HOST: ${{ vars.SSH_HOST }}
       SSH_USER: ${{ vars.SSH_USER }}
+      SSH_API_USER: ${{ vars.SSH_API_USER }}
       DEPLOY_PATH: ${{ vars.DEPLOY_PATH }}
       SITE_URL: ${{ vars.SITE_URL }}
     steps:
@@ -69,6 +93,10 @@ jobs:
         with:
           name: dist
           path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: server-bundle
+          path: server-bundle
 
       - name: Set up SSH
         env:
@@ -84,6 +112,14 @@ jobs:
             echo "Host deploy-target"
             echo "  HostName $SSH_HOST"
             echo "  User $SSH_USER"
+            echo "  IdentityFile ~/.ssh/deploy_key"
+            echo "  IdentitiesOnly yes"
+            echo "  StrictHostKeyChecking yes"
+            echo "  BatchMode yes"
+            echo "  ConnectTimeout 15"
+            echo "Host api-target"
+            echo "  HostName $SSH_HOST"
+            echo "  User $SSH_API_USER"
             echo "  IdentityFile ~/.ssh/deploy_key"
             echo "  IdentitiesOnly yes"
             echo "  StrictHostKeyChecking yes"
@@ -105,7 +141,10 @@ jobs:
             exit 1
           fi
 
-      - name: Deploy
+      - name: Deploy API
+        run: ssh api-target "deploy $GITHUB_SHA" < server-bundle/server.mjs
+
+      - name: Deploy frontend
         run: |
           rsync -rlz --checksum --chmod=D755,F644 \
             --delay-updates --delete-after \

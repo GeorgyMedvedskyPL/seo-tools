@@ -48,9 +48,12 @@ npm run test:watch - Vitest в watch-режиме
 npm run test:coverage - Vitest с отчётом покрытия
 npm run server:typecheck - проверка типов backend
 npm run server:test - тесты backend
+npm run server:build - сборка backend в один файл server/dist/server.mjs
 npm run verify - вся цепочка проверок разом
 ```
 
-Команды внутри `server/` (`npm --prefix server run <команда>`): `dev` (watch-режим), `build`, `start`, `typecheck`, `test`, `test:coverage`.
+Команды внутри `server/` (`npm --prefix server run <команда>`): `dev` (watch-режим), `build` (бандл esbuild), `start`, `typecheck`, `test`, `test:coverage`.
 
 Git-хуки (Husky) часть этого делают автоматически: `pre-commit` чинит застейдженные файлы (`lint-staged`), `commit-msg` проверяет сообщение коммита (Conventional Commits), `pre-push` запускает `verify`.
+
+Деплой backend на сервер — `server/deploy/` (установка от root: `install.sh`, откат установки: `uninstall.sh`).

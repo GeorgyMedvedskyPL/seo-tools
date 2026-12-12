@@ -1,3 +1,4 @@
+import { ADDRCONFIG } from 'node:dns';
 import { lookup } from 'node:dns/promises';
 import type { LookupFunction } from 'node:net';
 
@@ -6,7 +7,7 @@ export type ResolvedAddress = { address: string; family: number };
 export type Resolver = (hostname: string) => Promise<ResolvedAddress[]>;
 
 export const systemResolver: Resolver = (hostname) =>
-  lookup(hostname, { all: true, order: 'verbatim' });
+  lookup(hostname, { all: true, order: 'verbatim', hints: ADDRCONFIG });
 
 export class BlockedAddressError extends Error {
   readonly hostname: string;

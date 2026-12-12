@@ -1,0 +1,9 @@
+#!/bin/bash
+set -euo pipefail
+
+if [[ ! "${SSH_ORIGINAL_COMMAND:-}" =~ ^deploy\ ([0-9a-f]{40})$ ]]; then
+  echo "usage: ssh <host> deploy <40-character commit sha> < server.mjs" >&2
+  exit 2
+fi
+
+exec sudo -n /usr/local/sbin/seo-tools-deploy deploy "${BASH_REMATCH[1]}"

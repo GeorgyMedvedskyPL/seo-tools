@@ -1,0 +1,82 @@
+#!/bin/bash
+set -euo pipefail
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+readonly NETWORK=seo-tools
+readonly BRIDGE=br-seo-tools
+readonly FORWARD_CHAIN=SEO-TOOLS-EGRESS
+readonly INPUT_CHAIN=SEO-TOOLS-INPUT
+readonly BLOCKED_V4=(
+  0.0.0.0/8 10.0.0.0/8 100.64.0.0/10 127.0.0.0/8 169.254.0.0/16 172.16.0.0/12
+  192.0.0.0/24 192.0.2.0/24 192.88.99.0/24 192.168.0.0/16 198.18.0.0/15
+  198.51.100.0/24 203.0.113.0/24 224.0.0.0/4 240.0.0.0/4
+)
+
+ensure_network() {
+  if ! docker network inspect "$NETWORK" >/dev/null 2>&1; then
+    docker network create \
+      --driver bridge \
+      --opt com.docker.network.bridge.name="$BRIDGE" \
+      --opt com.docker.network.bridge.enable_icc=false \
+      "$NETWORK" >/dev/null
+  fi
+}
+
+reset_chain() {
+  local tool="$1" chain="$2"
+  "$tool" -N "$chain" 2>/dev/null || true
+  "$tool" -F "$chain"
+}
+
+ensure_jump() {
+  local tool="$1" parent="$2" chain="$3"
+  "$tool" -C "$parent" -i "$BRIDGE" -j "$chain" 2>/dev/null ||
+    "$tool" -I "$parent" 1 -i "$BRIDGE" -j "$chain"
+}
+
+apply_rules() {
+  local tool cidr
+  reset_chain iptables "$FORWARD_CHAIN"
+  iptables -A "$FORWARD_CHAIN" -m conntrack --ctstate ESTABLISHED,RELATED -j RETURN
+  for cidr in "${BLOCKED_V4[@]}"; do
+    iptables -A "$FORWARD_CHAIN" -d "$cidr" -j REJECT --reject-with icmp-admin-prohibited
+  done
+
+  reset_chain ip6tables "$FORWARD_CHAIN"
+  ip6tables -A "$FORWARD_CHAIN" -m conntrack --ctstate ESTABLISHED,RELATED -j RETURN
+  ip6tables -A "$FORWARD_CHAIN" -j REJECT --reject-with adm-prohibited
+
+  for tool in iptables ip6tables; do
+    reset_chain "$tool" "$INPUT_CHAIN"
+    "$tool" -A "$INPUT_CHAIN" -m conntrack --ctstate ESTABLISHED,RELATED -j RETURN
+    "$tool" -A "$INPUT_CHAIN" -j DROP
+    ensure_jump "$tool" DOCKER-USER "$FORWARD_CHAIN"
+    ensure_jump "$tool" INPUT "$INPUT_CHAIN"
+  done
+}
+
+remove_rules() {
+  local tool
+  for tool in iptables ip6tables; do
+    while "$tool" -D DOCKER-USER -i "$BRIDGE" -j "$FORWARD_CHAIN" 2>/dev/null; do :; done
+    while "$tool" -D INPUT -i "$BRIDGE" -j "$INPUT_CHAIN" 2>/dev/null; do :; done
+    "$tool" -F "$FORWARD_CHAIN" 2>/dev/null || true
+    "$tool" -X "$FORWARD_CHAIN" 2>/dev/null || true
+    "$tool" -F "$INPUT_CHAIN" 2>/dev/null || true
+    "$tool" -X "$INPUT_CHAIN" 2>/dev/null || true
+  done
+}
+
+case "${1:-}" in
+  apply)
+    ensure_network
+    apply_rules
+    ;;
+  remove)
+    remove_rules
+    ;;
+  *)
+    echo "usage: egress-firewall apply|remove" >&2
+    exit 2
+    ;;
+esac
