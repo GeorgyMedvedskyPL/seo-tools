@@ -9,6 +9,8 @@ readonly DEPLOY_HOME=/home/seo-tools-deploy
 readonly LIB_DIR=/usr/local/lib/seo-tools
 readonly STATE_DIR=/var/lib/seo-tools
 readonly SITE=seo-tools.perfromancelab.online
+readonly SITE_USER=seo-tools.dev
+readonly RRSYNC=/usr/bin/rrsync
 readonly VHOST_FILE=/etc/nginx/vhosts/seo-tools.dev/$SITE.conf
 readonly NGINX_INCLUDE=/etc/nginx/vhosts-resources/$SITE/seo-tools-api.conf
 readonly SUDOERS_FILE=/etc/sudoers.d/seo-tools-deploy
@@ -32,7 +34,7 @@ find_source() {
 
 step "preflight"
 ((EUID == 0)) || fail "run as root"
-for cmd in docker curl flock visudo nginx iptables ip6tables systemctl sudo useradd; do
+for cmd in docker curl flock visudo nginx iptables ip6tables systemctl sudo useradd python3; do
   command -v "$cmd" >/dev/null || fail "$cmd is not installed"
 done
 [[ -f "$VHOST_FILE" ]] || fail "$VHOST_FILE not found"
@@ -51,6 +53,16 @@ mapfile -t auth_files < <(sed -n 's/^[[:space:]]*auth_basic_user_file[[:space:]]
   fail "expected one auth_basic_user_file in $VHOST_FILE, found ${#auth_files[@]}: enable password protection for the site in ISPmanager first"
 auth_file="${auth_files[0]}"
 [[ -f "$auth_file" ]] || fail "$auth_file does not exist"
+
+[[ -x "$RRSYNC" ]] || fail "$RRSYNC not found: install the rsync package"
+mapfile -t doc_roots < <(sed -n 's/^[[:space:]]*set[[:space:]]\{1,\}\$root_path[[:space:]]\{1,\}\([^;]*\);.*$/\1/p' "$VHOST_FILE" | sort -u)
+((${#doc_roots[@]} == 1)) || fail "expected one \$root_path in $VHOST_FILE, found ${#doc_roots[@]}"
+doc_root="${doc_roots[0]}"
+[[ "$doc_root" =~ ^/[A-Za-z0-9._/-]+$ && -d "$doc_root" ]] || fail "unexpected document root $doc_root"
+site_keys="$(getent passwd "$SITE_USER" | cut -d: -f6)/.ssh/authorized_keys"
+[[ -f "$site_keys" ]] || fail "$site_keys not found"
+key_blob="$(awk '{print $2}' <<<"$pubkey")"
+grep -qF "$key_blob" "$site_keys" || fail "the deploy key is not in $site_keys"
 echo "ok"
 
 step "user $DEPLOY_USER"
@@ -78,7 +90,8 @@ ls -la "$LIB_DIR" /usr/local/sbin/seo-tools-deploy /etc/systemd/system/seo-tools
 
 step "sudoers"
 sudoers_tmp="$(mktemp)"
-trap 'rm -f "$sudoers_tmp"' EXIT
+site_keys_tmp="$(mktemp)"
+trap 'rm -f "$sudoers_tmp" "$site_keys_tmp"' EXIT
 printf 'Defaults!/usr/local/sbin/seo-tools-deploy !use_pty\n%s ALL=(root) NOPASSWD: /usr/local/sbin/seo-tools-deploy deploy *\n' "$DEPLOY_USER" >"$sudoers_tmp"
 visudo -cf "$sudoers_tmp" >/dev/null || fail "generated sudoers rule is invalid"
 install -o root -g root -m 0440 "$sudoers_tmp" "$SUDOERS_FILE"
@@ -87,6 +100,17 @@ visudo -c >/dev/null || {
   fail "sudoers became invalid, rule removed"
 }
 sudo -l -U "$DEPLOY_USER" | tail -n 2
+
+step "site deploy key: rsync into $doc_root only"
+while IFS= read -r line || [[ -n "$line" ]]; do
+  if [[ "$line" == *"$key_blob"* ]]; then
+    printf 'restrict,command="%s -wo -munge %s" %s\n' "$RRSYNC" "$doc_root" "$pubkey"
+  else
+    printf '%s\n' "$line"
+  fi
+done <"$site_keys" >"$site_keys_tmp"
+install -o "$SITE_USER" -g "$(id -gn "$SITE_USER")" -m 0600 "$site_keys_tmp" "$site_keys"
+grep -F "$key_blob" "$site_keys" | sed 's/ ssh-ed25519 .*//'
 
 step "egress firewall"
 "$LIB_DIR/egress-firewall" apply
